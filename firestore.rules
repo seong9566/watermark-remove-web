@@ -1,0 +1,35 @@
+rules_version = '2';
+
+// 로그인이 없다. 문서 ID(Firestore auto-id 20자)가 곧 접근 토큰이다.
+// 그래서 list 를 반드시 막아야 한다 — list 를 열면 누구나 전체 job 을 훑어
+// 남이 제출한 텍스트를 읽을 수 있다.
+// 러너는 Admin SDK 라 이 규칙을 우회하므로, 결과 write 는 여기서 허용하지 않는다.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /jobs/{jobId} {
+      allow create: if request.resource.data.keys().hasOnly(['status', 'input', 'createdAt', 'updatedAt'])
+                    && request.resource.data.keys().hasAll(['status', 'input', 'createdAt', 'updatedAt'])
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.input is string
+                    && request.resource.data.input.size() >= 1
+                    && request.resource.data.input.size() <= 100000;
+
+      // 정확한 문서 ID 를 아는 클라이언트만 읽는다.
+      allow get: if true;
+      allow list: if false;
+
+      allow update, delete: if false;
+    }
+
+    // 러너 생존 표시. 웹은 읽기만 한다.
+    match /meta/runner {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
